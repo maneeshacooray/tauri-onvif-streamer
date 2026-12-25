@@ -248,7 +248,7 @@ pub async fn fetch_snapshot_uri(device_media_url: String, profile_token: String,
 
 #[tauri::command]
 pub async fn proxy_snapshot(url: String, state: State<'_, AppState>) -> Result<String, String> {
-    let creds = state.credentials.lock().await;
+    let creds = state.credentials.lock().await.clone();
     let client = reqwest::Client::new();
     let mut rb = client.get(&url);
 
