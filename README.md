@@ -10,7 +10,7 @@ A desktop app (Tauri + React + Rust) for discovering, viewing, and controlling O
 - **Video encoder config** — read and update resolution, bitrate, quality, FPS, and GOP length.
 - **PTZ control** — continuous and absolute pan/tilt/zoom moves, stop, live status, and hardware preset positions (list, save, go to, remove).
 - **On-screen display** — enable/disable OSD and set custom OSD text.
-- Per-device credentials for authenticated ONVIF/SOAP calls.
+- Credential prompt on authentication failure — stores one username/password for the running session and applies it to all subsequent ONVIF/SOAP/snapshot requests (not scoped per camera; setting new credentials replaces the previous ones for every device).
 
 ## Tech Stack
 
