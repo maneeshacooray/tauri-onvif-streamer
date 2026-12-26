@@ -106,6 +106,8 @@ function App() {
   const [ptzStatus, setPtzStatus] = useState<AppPtzPosition | null>(null);
   const [onvifPresets, setOnvifPresets] = useState<AppPtzPreset[]>([]);
 
+  const cameraKey = (cam: AppDeviceInfo) => cam.stable_id || cam.address;
+
   useEffect(() => {
     const unlisten = listen("mpv-closed", () => {
       setIsExternalOpen(false);
@@ -661,8 +663,8 @@ function App() {
         <div className="camera-list">
           {cameras.map((cam, idx) => (
             <div
-              key={cam.stable_id || cam.address || idx}
-              className={`camera-item ${selectedCam?.stable_id === cam.stable_id ? 'active' : ''}`}
+              key={cameraKey(cam) || idx}
+              className={`camera-item ${selectedCam && cameraKey(selectedCam) === cameraKey(cam) ? 'active' : ''}`}
               onClick={() => selectCamera(cam)}
             >
               <div className="cam-icon">
