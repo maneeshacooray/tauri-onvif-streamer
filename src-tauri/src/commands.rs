@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Mutex;
 use tauri::{State};
 use onvif_discover::{
@@ -22,6 +23,51 @@ use reqwest::header::AUTHORIZATION;
 pub struct AppState {
     pub devices: Arc<Mutex<HashMap<String, AppDeviceInfo>>>,
     pub credentials: Arc<Mutex<Option<soap::client::Credentials>>>,
+    /// Safety-net timers for PTZ continuous move, keyed by `ptz_watchdog_key`. See
+    /// `arm_ptz_watchdog`.
+    pub ptz_watchdogs: Arc<Mutex<HashMap<String, tokio::task::JoinHandle<()>>>>,
+}
+
+/// How long continuous PTZ movement is allowed to run without a renewed move or an
+/// explicit stop before it is force-stopped. This is a safety net for a lost stop
+/// event (e.g. the frontend's mouseup/mouseleave never fires because of a focus
+/// change or a crashed webview) leaving a camera panning indefinitely. It is
+/// intentionally generous so it doesn't cut off a normal press-and-hold.
+const PTZ_WATCHDOG_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn ptz_watchdog_key(device_ptz_url: &str, profile_token: &str) -> String {
+    format!("{device_ptz_url}::{profile_token}")
+}
+
+/// (Re)arms the auto-stop watchdog for a profile's continuous move. Any previously
+/// armed watchdog for the same device/profile is cancelled first, so a fresh move
+/// command renews the timeout instead of stacking timers.
+async fn arm_ptz_watchdog(state: &State<'_, AppState>, device_ptz_url: String, profile_token: String) {
+    let key = ptz_watchdog_key(&device_ptz_url, &profile_token);
+    let creds = get_discover_creds(state).await;
+    let watchdogs = state.ptz_watchdogs.clone();
+
+    let handle = {
+        let key = key.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(PTZ_WATCHDOG_TIMEOUT).await;
+            let _ = onvif_discover::stop(&device_ptz_url, &profile_token, creds.as_ref()).await;
+            watchdogs.lock().await.remove(&key);
+        })
+    };
+
+    if let Some(old) = state.ptz_watchdogs.lock().await.insert(key, handle) {
+        old.abort();
+    }
+}
+
+/// Cancels the auto-stop watchdog for a profile, if one is armed. Called whenever an
+/// explicit stop is issued so the watchdog doesn't later fire a redundant stop.
+async fn disarm_ptz_watchdog(state: &State<'_, AppState>, device_ptz_url: &str, profile_token: &str) {
+    let key = ptz_watchdog_key(device_ptz_url, profile_token);
+    if let Some(handle) = state.ptz_watchdogs.lock().await.remove(&key) {
+        handle.abort();
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -309,15 +355,18 @@ pub async fn open_in_mpv(window: tauri::Window, url: String, no_audio: bool) -> 
 
 #[tauri::command]
 pub async fn ptz_continuous_move(
-    device_ptz_url: String, 
-    profile_token: String, 
-    pan: f64, 
-    tilt: f64, 
+    device_ptz_url: String,
+    profile_token: String,
+    pan: f64,
+    tilt: f64,
     zoom: f64,
     state: State<'_, AppState>
 ) -> Result<(), String> {
     let creds = get_discover_creds(&state).await;
-    onvif_discover::continuous_move(&device_ptz_url, &profile_token, pan, tilt, zoom, creds.as_ref()).await.map_err(|e| e.to_string())
+    onvif_discover::continuous_move(&device_ptz_url, &profile_token, pan, tilt, zoom, creds.as_ref()).await.map_err(|e| e.to_string())?;
+
+    arm_ptz_watchdog(&state, device_ptz_url, profile_token).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -366,6 +415,7 @@ pub async fn ptz_absolute_move(
 
 #[tauri::command]
 pub async fn ptz_stop(device_ptz_url: String, profile_token: String, state: State<'_, AppState>) -> Result<(), String> {
+    disarm_ptz_watchdog(&state, &device_ptz_url, &profile_token).await;
     let creds = get_discover_creds(&state).await;
     onvif_discover::stop(&device_ptz_url, &profile_token, creds.as_ref()).await.map_err(|e| e.to_string())
 }
