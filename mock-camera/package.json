@@ -1,0 +1,6 @@
+{
+  "name": "mock-camera",
+  "private": true,
+  "type": "commonjs",
+  "description": "Standalone mock ONVIF PTZ camera for local testing. Run with: node mock-camera/server.js"
+}

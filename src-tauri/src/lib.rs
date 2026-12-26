@@ -8,9 +8,10 @@ use tokio::sync::Mutex;
 pub fn run() {
     let devices = Arc::new(Mutex::new(std::collections::HashMap::new()));
     let credentials = Arc::new(Mutex::new(None));
-    
+    let ptz_watchdogs = Arc::new(Mutex::new(std::collections::HashMap::new()));
+
     let builder = tauri::Builder::default()
-        .manage(AppState { devices, credentials })
+        .manage(AppState { devices, credentials, ptz_watchdogs })
         .plugin(tauri_plugin_opener::init());
 
     register_commands(builder)

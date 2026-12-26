@@ -8,7 +8,7 @@ A desktop app (Tauri + React + Rust) for discovering, viewing, and controlling O
 - **Device info** — manufacturer, model, firmware version, serial number, and hardware ID.
 - **Streaming** — fetch RTSP stream and snapshot URIs per media profile, preview snapshots, and open live streams in [mpv](https://mpv.io/).
 - **Video encoder config** — read and update resolution, bitrate, quality, FPS, and GOP length.
-- **PTZ control** — continuous and absolute pan/tilt/zoom moves, stop, live status, and hardware preset positions (list, save, go to, remove).
+- **PTZ control** — continuous and absolute pan/tilt/zoom moves, stop, live status, and hardware preset positions (list, save, go to, remove). Continuous move auto-stops after 10s of inactivity as a safety net if a stop event is ever lost.
 - **On-screen display** — enable/disable OSD and set custom OSD text.
 - Per-device credentials for authenticated ONVIF/SOAP calls.
 
@@ -40,8 +40,16 @@ npm run tauri dev
 npm run tauri build
 ```
 
+## Testing without real camera hardware
+
+`mock-camera/` contains a small ONVIF PTZ camera emulator you can run locally
+(`node mock-camera/server.js`) to exercise discovery, connecting, and PTZ
+control — including verifying the PTZ auto-stop watchdog above — without a
+physical camera. See `mock-camera/README.md`.
+
 ## Project Layout
 
 - `src/` — React frontend (`App.tsx` holds the main UI)
 - `src-tauri/src/commands.rs` — Tauri commands exposing ONVIF operations to the frontend
 - `src-tauri/src/lib.rs` — app setup and command registration
+- `mock-camera/` — standalone ONVIF camera emulator for local testing (see above)
