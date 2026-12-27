@@ -164,9 +164,14 @@ pub async fn set_credentials(
 pub async fn discover_cameras(state: State<'_, AppState>) -> Result<Vec<AppDeviceInfo>, String> {
     use onvif::discovery;
     
+    // Clear results from any previous scan so devices that are no longer
+    // reachable (or that changed key, e.g. address-keyed before their
+    // stable ID was known) don't linger forever in the returned list.
+    state.devices.lock().await.clear();
+
     // Run a single discovery probe to populate the tracker
     let discovery = discovery::DiscoveryBuilder::default().run().await.map_err(|e| e.to_string())?;
-    
+
     let devices_arc = state.devices.clone();
     
     discovery.for_each_concurrent(10, |device| {
